@@ -4,6 +4,7 @@ import { findBusiness } from "../businesses.mjs";
 import { nowIn, addDays, niceDate, findService, dateProblem, openRanges, staffFor } from "../booking/calendar.mjs";
 import { availability, getBooking } from "../booking/store.mjs";
 import { json, publicTimes } from "../booking/http.mjs";
+import { t, langOf } from "../booking/i18n.mjs";
 
 const DEFAULT_BUSINESS = "carefirst-clinic";
 const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
@@ -32,12 +33,12 @@ async function verifiedBookings(key, input) {
   return out;
 }
 
-function systemPrompt(b, booked) {
+function systemPrompt(b, booked, lang = "en") {
   const now = nowIn(b.timezone);
   const clock = `${String(Math.floor(now.minutes / 60)).padStart(2, "0")}:${String(now.minutes % 60).padStart(2, "0")}`;
   const services = b.services.map(s => {
-    const who = staffFor(b.booking, s).map(d => `${d.name} (${d.role})`).join(", ");
-    return `- ${s.name}: ${s.price}, ${s.duration}, with ${who}`;
+    const who = staffFor(b.booking, s).map(d => `${d.name} (${d.role}${d.name_ar ? `; Arabic: ${d.name_ar}, ${d.role_ar}` : ""})`).join(", ");
+    return `- ${s.name}${s.name_ar ? ` (Arabic: ${s.name_ar})` : ""}: ${s.price}, ${s.duration}, with ${who}`;
   }).join("\n");
   const bookedNote = booked.length ? `
 Appointments this patient booked in this chat (checked in the calendar just now, so they are real):
@@ -48,13 +49,16 @@ The patient booked these by tapping a time and confirming, not through you. Neve
   return `You are the online receptionist for ${b.name}, a ${b.type} in ${b.location}.${b.sample ? " It is a fictional sample clinic used for demonstrations." : ""}
 Now: ${niceDate(now.date)}, ${clock} (${b.timezone} time).
 
-Your job: answer questions about the clinic and help patients book appointments. Be warm, calm, brief and clear. Keep replies to 1 to 4 short sentences. Plain text only: no markdown, no bullet symbols, no emojis unless the patient uses them. You can reply in ${b.languages}; answer in the patient's language.
+Your job: answer questions about the clinic and help patients book appointments. Be warm, calm, brief and clear. Keep replies to 1 to 4 short sentences. Plain text only: no markdown, no bullet symbols, no emojis unless the patient uses them.
+${lang === "ar"
+  ? `Language: the patient has chosen Arabic. Reply in clear, polite Modern Standard Arabic. Use the Arabic service and doctor names above, write fees like "250 درهم", and times like "10:30 صباحًا" or "2:00 مساءً". If the patient switches to English, reply in English.`
+  : `Language: reply in the language of the patient's latest message (English or Arabic). When replying in Arabic, use the Arabic service and doctor names above, fees like "250 درهم", and times like "10:30 صباحًا".`}
 
 Next days (use these exact dates):
 ${nextDays(b)}
 
 Opening hours:
-${b.hours.join("\n")}
+${b.hours.join("\n")}${b.ar?.hours ? "\nIn Arabic: " + b.ar.hours.join(" / ") : ""}
 
 Services, fees and doctors:
 ${services}
@@ -67,7 +71,7 @@ Booking:
 - To book, find out which service and which day (ask if missing), then call check_availability.
 - Free times appear to the patient as buttons under your message. Reply briefly, mention at most 3 times (like "10:30 am" or "2:00 pm"), and tell them to tap a time to book. Do not ask for their name or number: the booking form asks after they tap.
 - If they ask for a specific time, check it and say whether it is free; if not, suggest the nearest free times. If the day is full or closed, suggest days from next_available.
-- To cancel, tell them to tap "Cancel a booking" under the chat and enter their reference and mobile number. To change a time, they cancel and book again.
+- To cancel, tell them to tap "Cancel a booking" ("إلغاء حجز" in Arabic) under the chat and enter their reference and mobile number. To change a time, they cancel and book again.
 ${bookedNote}
 Medical safety (most important):
 - You are not a doctor or nurse. Never diagnose, never say what a symptom means, never suggest medicines, doses or treatment, and never say whether something is serious.
@@ -101,7 +105,9 @@ async function checkAvailability(key, b, input) {
   const date = String(input?.date || "");
   const problem = dateProblem(b, date, now);
   const free = problem ? [] : publicTimes(await availability(key, b, service, date, now));
-  const doctors = staffFor(b.booking, service).map(d => d.name).join(", ");
+  const people = staffFor(b.booking, service);
+  const doctors = people.map(d => d.name).join(", ");
+  const doctorsAr = people.map(d => d.name_ar || d.name).join("، ");
   const result = { service: service.name, doctor: doctors, date, day: problem ? null : niceDate(date), problem, free_times: free };
   if (!free.length) {
     const next = [];
@@ -114,7 +120,7 @@ async function checkAvailability(key, b, input) {
     }
     result.next_available = next;
   }
-  return { forAI: result, slots: free.length ? { service: service.name, doctor: doctors, date, times: free } : null };
+  return { forAI: result, slots: free.length ? { service: service.name, serviceAr: service.name_ar, doctor: doctors, doctorAr: doctorsAr, date, times: free } : null };
 }
 
 function cleanMessages(input) {
@@ -176,6 +182,7 @@ export default async (req) => {
 
   let body;
   try { body = await req.json(); } catch { return json(400, { error: "Invalid request." }); }
+  const lang = langOf(body?.lang);
   const key = String(body?.business || DEFAULT_BUSINESS).toLowerCase();
   const business = findBusiness(key);
   if (!business) return json(404, { error: "Unknown clinic." });
@@ -183,7 +190,7 @@ export default async (req) => {
   if (!messages) return json(400, { error: "Invalid conversation." });
 
   try {
-    const system = systemPrompt(business, await verifiedBookings(key, body?.bookings));
+    const system = systemPrompt(business, await verifiedBookings(key, body?.bookings), lang);
     const toolList = tools(business);
     let slots = null;
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
@@ -198,12 +205,12 @@ export default async (req) => {
         if (p && [400, 401, 403, 404].includes(p.status)) {
           return json(502, { error: `The assistant isn't set up correctly (error ${p.status}${p.type ? ": " + p.type : ""}${p.message ? ", " + p.message : ""}).` });
         }
-        return json(502, { error: "The assistant is busy. Please try again in a moment." });
+        return json(502, { error: t(lang, "busy") });
       }
       const uses = (data.content || []).filter(c => c.type === "tool_use");
       if (data.stop_reason !== "tool_use" || !uses.length) {
         const reply = (data.content || []).filter(c => c.type === "text").map(c => c.text).join("\n").trim();
-        return json(200, { reply: reply || "Sorry, could you say that again?", slots });
+        return json(200, { reply: reply || (lang === "ar" ? "عذرًا، هل يمكنك إعادة ذلك؟" : "Sorry, could you say that again?"), slots });
       }
       messages.push({ role: "assistant", content: data.content });
       const results = [];
@@ -216,10 +223,10 @@ export default async (req) => {
       }
       messages.push({ role: "user", content: results });
     }
-    return json(502, { error: "The assistant is busy. Please try again in a moment." });
+    return json(502, { error: t(lang, "busy") });
   } catch (err) {
     console.error(err);
-    return json(502, { error: "The assistant is busy. Please try again in a moment." });
+    return json(502, { error: t(lang, "busy") });
   }
 };
 

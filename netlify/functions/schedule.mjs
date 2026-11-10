@@ -38,7 +38,8 @@ export default async (req) => {
     days.push({ date, blocks, free });
   }
   return new Response(JSON.stringify({
-    doctors: people.map(p => ({ index: p.index, name: p.name, role: p.role, services: p.services })),
+    doctors: people.map(p => ({ index: p.index, name: p.name, role: p.role, name_ar: p.name_ar, role_ar: p.role_ar, services: p.services })),
+    services: business.services.map(s => ({ name: s.name, name_ar: s.name_ar })),
     staff, days,
   }), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
 };

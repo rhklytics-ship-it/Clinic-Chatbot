@@ -6,6 +6,8 @@
 // booking.staff: a number (that many interchangeable people), or a list of named
 // people with the services each one does, e.g. doctors.
 
+import { t, langOf } from "./i18n.mjs";
+
 export const DAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
 export const isDate = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s + "T00:00:00Z"));
@@ -61,7 +63,7 @@ export function openRanges(cfg, date) {
 
 // Everyone who can be booked: [{ index, name, services }]
 export function staffList(cfg) {
-  if (Array.isArray(cfg.staff)) return cfg.staff.map((s, index) => ({ index, name: s.name, role: s.role, services: s.services || null }));
+  if (Array.isArray(cfg.staff)) return cfg.staff.map((s, index) => ({ index, name: s.name, role: s.role, name_ar: s.name_ar, role_ar: s.role_ar, services: s.services || null }));
   return Array.from({ length: cfg.staff }, (_, index) => ({ index, name: `${cfg.staffLabel || "Staff"} ${index + 1}`, services: null }));
 }
 export function staffFor(cfg, service) {
@@ -76,12 +78,17 @@ export function units(startMin, minutes, step) {
 }
 
 // Is this date one customers may book, and if not, why?
-export function dateProblem(business, date, now) {
+export function dateProblem(business, date, now, lang = "en") {
   const cfg = business.booking;
-  if (!isDate(date)) return "That date is not valid.";
-  if (date < now.date) return "That date is in the past.";
-  if (date > addDays(now.date, cfg.daysAhead)) return `Bookings open up to ${cfg.daysAhead} days ahead.`;
-  if (!openRanges(cfg, date).length) return `${business.name} is closed on ${niceDate(date).split(" ")[0]}s.`;
+  if (!isDate(date)) return t(lang, "badDate");
+  if (date < now.date) return t(lang, "past");
+  if (date > addDays(now.date, cfg.daysAhead)) return t(lang, "tooFar", { n: cfg.daysAhead });
+  if (!openRanges(cfg, date).length) {
+    const day = langOf(lang) === "ar"
+      ? new Date(date + "T00:00:00Z").toLocaleDateString("ar-AE", { weekday: "long", timeZone: "UTC" })
+      : niceDate(date).split(" ")[0];
+    return t(lang, "closed", { name: business.name, day });
+  }
   return null;
 }
 

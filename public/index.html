@@ -70,184 +70,283 @@ button,input,select{font:inherit}
 .status{font-size:13px;color:var(--mute);min-height:1.2em;margin-top:6px}
 .foot{grid-column:1/-1;text-align:center;font-size:13px;color:var(--mute)}
 .foot strong{color:var(--ink)}
+.lang{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.7);border-radius:99px;padding:3px 11px;font-size:13px;cursor:pointer}
+.hdr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.m,.box,.conf,.tab,.chip{unicode-bidi:plaintext}
+html[dir=rtl] body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,"Noto Sans Arabic",Arial,sans-serif}
+html[dir=rtl] .b{border-bottom-left-radius:16px;border-bottom-right-radius:4px}
+html[dir=rtl] .u{border-bottom-right-radius:16px;border-bottom-left-radius:4px}
 </style>
 </head>
 <body>
 <main class="wrap">
- <section class="card" aria-label="Chat with the clinic assistant">
-  <div class="hd"><div><b>CareFirst Clinic</b><small>Online, replies instantly</small></div><span class="tag">Live demo · sample clinic</span></div>
+ <section class="card" id="chatCard">
+  <div class="hd"><div><b>CareFirst Clinic</b><small data-t="online"></small></div>
+   <div class="hdr"><span class="tag" data-t="tag"></span><button type="button" class="lang" id="langBtn"></button></div></div>
   <div id="msgs" aria-live="polite"></div>
   <div id="chips"></div>
   <form class="row" id="chat">
-   <input id="in" placeholder="Type your message…" autocomplete="off" maxlength="800" aria-label="Your message">
-   <button class="send" id="go" type="submit">Send</button>
+   <input id="in" autocomplete="off" maxlength="800">
+   <button class="send" id="go" type="submit" data-t="send"></button>
   </form>
  </section>
- <section class="card side" aria-label="Live clinic schedule">
-  <h2>Live clinic schedule</h2>
-  <p>Free times update every few seconds. Tap one to book it.</p>
-  <div class="tabs" id="dtabs" role="group" aria-label="Doctor"></div>
+ <section class="card side" id="sideCard">
+  <h2 data-t="schedTitle"></h2>
+  <p data-t="schedSub"></p>
+  <div class="tabs" id="dtabs" role="group"></div>
   <div class="doc" id="docinfo"></div>
-  <div class="tabs" id="ptabs" role="group" aria-label="Day"></div>
+  <div class="tabs" id="ptabs" role="group"></div>
   <div class="grid" id="grid"></div>
-  <div class="leg">Booked times can’t be chosen, so the same time can never be booked twice.</div>
+  <div class="leg" data-t="legend"></div>
   <div class="status" id="sstatus" role="status"></div>
  </section>
- <p class="foot"><strong>In an emergency, call 998</strong> or go to the nearest emergency department. This assistant can’t give medical advice.<br>
- CareFirst is a sample clinic for demonstration. Your name and mobile are used only for your appointment. Demo by RHKLytics.</p>
+ <p class="foot"><strong data-t="emergency"></strong> <span data-t="noAdvice"></span><br><span data-t="privacy"></span></p>
 </main>
 <script>
 (function () {
   const BIZ = "carefirst-clinic";
   const $ = (s) => document.querySelector(s);
   const pad = (n) => String(n).padStart(2, "0");
-  const niceDate = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-  const niceTime = (t) => { const [h, m] = t.split(":").map(Number); return (h % 12 || 12) + ":" + pad(m) + " " + (h < 12 ? "am" : "pm"); };
+
+  // ---------- Words in both languages ----------
+  const T = {
+    en: {
+      title: "CareFirst Clinic – Booking Assistant", online: "Online, replies instantly", tag: "Live demo · sample clinic", toggle: "عربي",
+      placeholder: "Type your message…", msgLabel: "Your message", send: "Send", chatLabel: "Chat with the clinic assistant",
+      schedTitle: "Live clinic schedule", schedSub: "Free times update every few seconds. Tap one to book it.", schedLabel: "Live clinic schedule",
+      doctorGroup: "Doctor", dayGroup: "Day", legend: "Booked times can’t be chosen, so the same time can never be booked twice.",
+      emergency: "In an emergency, call 998", noAdvice: "or go to the nearest emergency department. This assistant can’t give medical advice.",
+      privacy: "CareFirst is a sample clinic for demonstration. Your name and mobile are used only for your appointment. Demo by RHKLytics.",
+      greeting: "Hello! I’m the CareFirst Clinic assistant. I can check doctors’ availability, book you in, and help you cancel, day or night.",
+      chips: ["Book an appointment", "Fees", "Clinic hours", "Cancel a booking"], chipsAfter: ["Book an appointment", "Clinic hours"], cancelChip: "Cancel a booking",
+      error: "Something went wrong. Please try again.", offline: "Can’t reach the assistant. Check your connection and try again.",
+      noBooking: "Can’t reach the booking system. Check your connection and try again.",
+      freeTimes: "Free times", showAll: (n) => "Show all " + n + " times", book: (t, d) => "Book " + t + ", " + d,
+      service: "Service", patient: "Patient’s full name", mobile: "Mobile number", confirm: "Confirm appointment", booking: "Booking…",
+      confirmed: "Appointment confirmed", kService: "Service", kDoctor: "Doctor", kDate: "Date", kTime: "Time", kFee: "Fee", kPatient: "Patient", kRef: "Reference",
+      fee: (p) => p + ", paid at the clinic",
+      bookedSay: (b) => "You’re booked with " + b.doctor + " on " + b.day + " at " + b.time + ". Your reference is " + b.ref + ". Keep it to cancel if you need to. Anything else I can help with?",
+      cancelTitle: "Cancel an appointment", cancelSub: "Enter your reference and the mobile number you booked with.", ref: "Reference", refEg: "e.g. K7M2QX",
+      cancelGo: "Cancel appointment", cancelFail: "Could not cancel. Please try again.",
+      already: (r) => "Appointment " + r + " was already cancelled.",
+      cancelled: (b) => "Done. Your " + b.service + " with " + b.doctor + " on " + b.day + " at " + b.time + " (ref " + b.ref + ") is cancelled, and the time is free for other patients. Would you like to book a new time?",
+      cancelledUser: (r) => "I cancelled appointment " + r + ".",
+      updated: (t) => "Updated " + t, schedFail: "Can’t load the schedule right now. Retrying…", free: (n) => n + " free",
+      lunch: "Lunch break", takenL: ", booked", naL: ", not available",
+      want: (s, d, day, t) => "I’d like " + s + " with " + d + " on " + day + " at " + t + ".",
+    },
+    ar: {
+      title: "عيادة CareFirst – مساعد الحجز", online: "متصل، يرد فورًا", tag: "نسخة تجريبية · عيادة افتراضية", toggle: "English",
+      placeholder: "اكتب رسالتك…", msgLabel: "رسالتك", send: "إرسال", chatLabel: "تحدث مع مساعد العيادة",
+      schedTitle: "جدول العيادة المباشر", schedSub: "تتحدث الأوقات المتاحة كل بضع ثوانٍ. اضغط على وقت لحجزه.", schedLabel: "جدول العيادة المباشر",
+      doctorGroup: "الطبيب", dayGroup: "اليوم", legend: "لا يمكن اختيار الأوقات المحجوزة، لذلك لا يُحجز الوقت نفسه مرتين أبدًا.",
+      emergency: "في حالات الطوارئ اتصل بـ 998", noAdvice: "أو توجّه إلى أقرب قسم طوارئ. هذا المساعد لا يقدّم استشارات طبية.",
+      privacy: "CareFirst عيادة افتراضية للعرض فقط. يُستخدم اسمك ورقم جوالك لموعدك فقط. تطوير RHKLytics.",
+      greeting: "مرحبًا! أنا مساعد عيادة CareFirst. أستطيع التحقق من مواعيد الأطباء المتاحة وحجز موعدك ومساعدتك في الإلغاء، في أي وقت.",
+      chips: ["حجز موعد", "الرسوم", "مواعيد العيادة", "إلغاء حجز"], chipsAfter: ["حجز موعد", "مواعيد العيادة"], cancelChip: "إلغاء حجز",
+      error: "حدث خطأ ما. يرجى المحاولة مرة أخرى.", offline: "تعذّر الوصول إلى المساعد. تحقّق من اتصالك وحاول مجددًا.",
+      noBooking: "تعذّر الوصول إلى نظام الحجز. تحقّق من اتصالك وحاول مجددًا.",
+      freeTimes: "الأوقات المتاحة", showAll: (n) => "عرض كل الأوقات (" + n + ")", book: (t, d) => "حجز " + t + "، " + d,
+      service: "الخدمة", patient: "اسم المريض الكامل", mobile: "رقم الجوال", confirm: "تأكيد الموعد", booking: "جارٍ الحجز…",
+      confirmed: "تم تأكيد الموعد", kService: "الخدمة", kDoctor: "الطبيب", kDate: "التاريخ", kTime: "الوقت", kFee: "الرسوم", kPatient: "المريض", kRef: "رقم الحجز",
+      fee: (p) => arPrice(p) + "، تُدفع في العيادة",
+      bookedSay: (b) => "تم حجز موعدك مع " + b.doctor + " يوم " + b.day + " الساعة " + b.time + ". رقم الحجز: " + b.ref + ". احتفظ به إذا احتجت إلى الإلغاء. هل يمكنني مساعدتك في شيء آخر؟",
+      cancelTitle: "إلغاء موعد", cancelSub: "أدخل رقم الحجز ورقم الجوال الذي حجزت به.", ref: "رقم الحجز", refEg: "مثال: K7M2QX",
+      cancelGo: "إلغاء الموعد", cancelFail: "تعذّر الإلغاء. يرجى المحاولة مرة أخرى.",
+      already: (r) => "الموعد " + r + " ملغى مسبقًا.",
+      cancelled: (b) => "تم. أُلغي موعد " + b.service + " مع " + b.doctor + " يوم " + b.day + " الساعة " + b.time + " (رقم الحجز " + b.ref + ")، وأصبح الوقت متاحًا لمرضى آخرين. هل تودّ حجز موعد جديد؟",
+      cancelledUser: (r) => "ألغيت الموعد " + r + ".",
+      updated: (t) => "آخر تحديث " + t, schedFail: "تعذّر تحميل الجدول الآن. جارٍ إعادة المحاولة…", free: (n) => n + " متاح",
+      lunch: "استراحة الغداء", takenL: "، محجوز", naL: "، غير متاح",
+      want: (s, d, day, t) => "أرغب في حجز " + s + " مع " + d + " يوم " + day + " الساعة " + t + ".",
+    },
+  };
+  const arPrice = (p) => String(p || "").replace(/^AED\s*([\d,]+)/i, "$1 درهم");
+  let lang = (() => { const q = new URLSearchParams(location.search).get("lang"); if (q) return q === "ar" ? "ar" : "en";
+    try { const s = localStorage.getItem("cf-lang"); if (s) return s; } catch {} return "en"; })();
+  const L = () => T[lang], A = () => lang === "ar";
+  const LOC = () => A() ? "ar-AE-u-nu-latn" : "en-GB";
+  const niceDate = (d) => new Date(d + "T00:00:00Z").toLocaleDateString(LOC(), { weekday: A() ? "long" : "short", day: "numeric", month: A() ? "long" : "short", timeZone: "UTC" });
+  const niceTime = (t) => { const [h, m] = t.split(":").map(Number); return (h % 12 || 12) + ":" + pad(m) + " " + (A() ? (h < 12 ? "ص" : "م") : (h < 12 ? "am" : "pm")); };
+  let svcAr = {};                                   // English service name -> Arabic
+  const svc = (n, ar) => A() ? (ar || svcAr[n] || n) : n;
+  const docName = (d) => A() && d.name_ar ? d.name_ar : d.name;
+
   const msgs = $("#msgs");
   const history = [];
   const booked = [];          // { ref, date } of appointments made here, verified by the server
   let busy = false;
-  let sched = { doctors: [], days: [] }, sdoc = 0, sday = null;
+  let sched = { doctors: [], days: [], services: [] }, sdoc = 0, sday = null;
+
+  function applyLang() {
+    const t = L();
+    document.documentElement.lang = lang; document.documentElement.dir = A() ? "rtl" : "ltr";
+    document.title = t.title;
+    document.querySelectorAll("[data-t]").forEach(e => { e.textContent = t[e.dataset.t]; });
+    $("#in").placeholder = t.placeholder; $("#in").setAttribute("aria-label", t.msgLabel);
+    $("#chatCard").setAttribute("aria-label", t.chatLabel); $("#sideCard").setAttribute("aria-label", t.schedLabel);
+    $("#dtabs").setAttribute("aria-label", t.doctorGroup); $("#ptabs").setAttribute("aria-label", t.dayGroup);
+    $("#langBtn").textContent = t.toggle; $("#langBtn").setAttribute("lang", A() ? "en" : "ar");
+    defaultChips(); renderSchedule();
+  }
+  let greetEl = null;
+  function setLang(l) { if (l === lang) return; lang = l; try { localStorage.setItem("cf-lang", l); } catch {} applyLang();
+    if (greetEl && !history.length) greetEl.textContent = L().greeting; }
 
   function scroll() { msgs.scrollTop = msgs.scrollHeight; }
   function add(cls, text) { const e = document.createElement("div"); e.className = "m " + cls; e.textContent = text; msgs.appendChild(e); scroll(); return e; }
   function chips(list) {
     const c = $("#chips"); c.innerHTML = "";
     list.forEach(x => { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = x;
-      b.onclick = () => x === "Cancel a booking" ? cancelForm() : send(x); c.appendChild(b); });
+      b.onclick = () => (x === T.en.cancelChip || x === T.ar.cancelChip) ? cancelForm() : send(x); c.appendChild(b); });
   }
-  const defaultChips = () => chips(["Book an appointment", "Fees", "Clinic hours", "Cancel a booking"]);
+  let chipSet = "chips";
+  const defaultChips = () => chips(L()[chipSet]);
 
   // ---------- Chat with the AI ----------
   async function send(text) {
     text = text.trim();
     if (!text || busy) return;
+    if (/[؀-ۿ]/.test(text) && !A()) setLang("ar");   // typed in Arabic: switch the page
     busy = true; $("#go").disabled = true;
     add("u", text); history.push({ role: "user", content: text });
     const typing = document.createElement("div"); typing.className = "typing"; typing.innerHTML = "<i></i><i></i><i></i>";
     msgs.appendChild(typing); scroll();
     try {
       const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ business: BIZ, messages: history, bookings: booked }) });
+        body: JSON.stringify({ business: BIZ, lang, messages: history, bookings: booked }) });
       const data = await res.json().catch(() => ({}));
       typing.remove();
-      if (!res.ok || !data.reply) { history.pop(); add("e", data.error || "Something went wrong. Please try again."); }
+      if (!res.ok || !data.reply) { history.pop(); add("e", data.error || L().error); }
       else {
         add("b", data.reply); history.push({ role: "assistant", content: data.reply });
         if (data.slots && data.slots.times.length) picker(data.slots);
       }
-    } catch { typing.remove(); history.pop(); add("e", "Can’t reach the assistant. Check your connection and try again."); }
+    } catch { typing.remove(); history.pop(); add("e", L().offline); }
     busy = false; $("#go").disabled = false; $("#in").focus();
   }
 
   // ---------- Free times + booking form ----------
-  // opts: { service, services?, doctor, date, times, time?, staff? }
+  // opts: { service, serviceAr?, services?, doctor, doctorAr?, date, times, time?, staff? }
   function picker(opts) {
+    const t = L();
     const box = document.createElement("div"); box.className = "box";
-    const h = document.createElement("h3"); h.textContent = opts.service + " · " + niceDate(opts.date);
-    const p = document.createElement("p"); p.textContent = opts.doctor || "";
+    const h = document.createElement("h3"); h.textContent = svc(opts.service, opts.serviceAr) + " · " + niceDate(opts.date);
+    const p = document.createElement("p"); p.textContent = (A() && opts.doctorAr) || opts.doctor || "";
     box.append(h, p);
     let picked = opts.time || null;
     const buttons = [];
     if (!opts.time) {
-      const grid = document.createElement("div"); grid.className = "times"; grid.setAttribute("role", "group"); grid.setAttribute("aria-label", "Free times");
+      const grid = document.createElement("div"); grid.className = "times"; grid.setAttribute("role", "group"); grid.setAttribute("aria-label", t.freeTimes);
       const SHOW = 8;
-      const addT = (t) => { const b = document.createElement("button"); b.type = "button"; b.className = "t"; b.textContent = niceTime(t); b.setAttribute("aria-pressed", "false");
-        b.onclick = () => { picked = t; buttons.forEach(x => x.setAttribute("aria-pressed", String(x === b))); form.hidden = false; title.textContent = "Book " + niceTime(t) + ", " + niceDate(opts.date); nameIn.focus(); };
+      const addT = (tm) => { const b = document.createElement("button"); b.type = "button"; b.className = "t"; b.textContent = niceTime(tm); b.setAttribute("aria-pressed", "false");
+        b.onclick = () => { picked = tm; buttons.forEach(x => x.setAttribute("aria-pressed", String(x === b))); form.hidden = false; title.textContent = t.book(niceTime(tm), niceDate(opts.date)); nameIn.focus(); };
         buttons.push(b); grid.appendChild(b); };
       opts.times.slice(0, SHOW).forEach(addT);
       box.appendChild(grid);
-      if (opts.times.length > SHOW) { const m = document.createElement("button"); m.type = "button"; m.className = "more"; m.textContent = "Show all " + opts.times.length + " times";
+      if (opts.times.length > SHOW) { const m = document.createElement("button"); m.type = "button"; m.className = "more"; m.textContent = t.showAll(opts.times.length);
         m.onclick = () => { opts.times.slice(SHOW).forEach(addT); m.remove(); }; box.appendChild(m); }
     }
     const form = document.createElement("form"); form.className = "frm"; form.hidden = !opts.time;
-    form.innerHTML = '<b></b>' + (opts.services && opts.services.length > 1 ? '<label>Service<select name="service"></select></label>' : "") +
-      '<label>Patient’s full name<input name="name" autocomplete="name" maxlength="60" required></label>' +
-      '<label>Mobile number<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="05X XXX XXXX" required></label>' +
-      '<div class="ferr" role="alert"></div><button class="go" type="submit">Confirm appointment</button>';
+    form.innerHTML = '<b></b>' + (opts.services && opts.services.length > 1 ? '<label><span></span><select name="service"></select></label>' : "") +
+      '<label><span></span><input name="name" autocomplete="name" maxlength="60" required></label>' +
+      '<label><span></span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="05X XXX XXXX" dir="ltr" required></label>' +
+      '<div class="ferr" role="alert"></div><button class="go" type="submit"></button>';
+    const spans = form.querySelectorAll("label > span");
+    const labels = opts.services && opts.services.length > 1 ? [t.service, t.patient, t.mobile] : [t.patient, t.mobile];
+    spans.forEach((sp, i) => sp.textContent = labels[i]);
     const title = form.querySelector("b"), nameIn = form.querySelector('[name="name"]'), phoneIn = form.querySelector('[name="phone"]'),
       err = form.querySelector(".ferr"), go = form.querySelector(".go"), sel = form.querySelector("select");
-    if (sel) opts.services.forEach(s => { const o = document.createElement("option"); o.textContent = s; sel.appendChild(o); });
-    if (opts.time) title.textContent = "Book " + niceTime(opts.time) + ", " + niceDate(opts.date);
+    go.textContent = t.confirm;
+    if (sel) opts.services.forEach(s => { const o = document.createElement("option"); o.value = s; o.textContent = svc(s); sel.appendChild(o); });
+    if (opts.time) title.textContent = t.book(niceTime(opts.time), niceDate(opts.date));
     form.onsubmit = async (e) => {
       e.preventDefault(); if (!picked) return;
-      err.textContent = ""; go.disabled = true; go.textContent = "Booking…";
+      err.textContent = ""; go.disabled = true; go.textContent = t.booking;
       const service = sel ? sel.value : opts.service;
       try {
         const res = await fetch("/api/book", { method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ business: BIZ, service, date: opts.date, time: picked, staff: opts.staff, name: nameIn.value, phone: phoneIn.value }) });
+          body: JSON.stringify({ business: BIZ, lang, service, date: opts.date, time: picked, staff: opts.staff, name: nameIn.value, phone: phoneIn.value }) });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.booking) { box.remove(); confirmed(data.booking); loadSchedule(); return; }
         if (res.status === 409) { box.remove(); add("e", data.error); if (data.slots && data.slots.times.length) picker({ ...opts, ...data.slots, time: null, services: null }); loadSchedule(); return; }
-        err.textContent = data.error || "Something went wrong. Please try again.";
-      } catch { err.textContent = "Can’t reach the booking system. Check your connection and try again."; }
-      go.disabled = false; go.textContent = "Confirm appointment";
+        err.textContent = data.error || t.error;
+      } catch { err.textContent = t.noBooking; }
+      go.disabled = false; go.textContent = t.confirm;
     };
     box.appendChild(form); msgs.appendChild(box); scroll();
     if (opts.time) nameIn.focus();
   }
 
   function confirmed(b) {
+    const t = L();
     booked.push({ ref: b.ref, date: b.date });
+    const doctor = (A() && b.doctorAr) || b.doctor, service = svc(b.service, b.serviceAr);
     const c = document.createElement("div"); c.className = "conf";
-    const t = document.createElement("b"); t.textContent = "Appointment confirmed";
+    const ttl = document.createElement("b"); ttl.textContent = t.confirmed;
     const dl = document.createElement("dl");
-    [["Service", b.service], ["Doctor", b.doctor], ["Date", niceDate(b.date)], ["Time", niceTime(b.time)], ["Fee", b.price + ", paid at the clinic"], ["Patient", b.name], ["Reference", b.ref]]
+    [[t.kService, service], [t.kDoctor, doctor], [t.kDate, niceDate(b.date)], [t.kTime, niceTime(b.time)], [t.kFee, t.fee(b.price)], [t.kPatient, b.name], [t.kRef, b.ref]]
       .forEach(([k, v]) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; dl.append(dt, dd); });
-    c.append(t, dl); msgs.appendChild(c);
-    const say = "You’re booked with " + b.doctor + " on " + niceDate(b.date) + " at " + niceTime(b.time) + ". Your reference is " + b.ref +
-      ". Keep it to cancel if you need to. Anything else I can help with?";
-    add("b", say); history.push({ role: "assistant", content: say }); defaultChips();
+    c.append(ttl, dl); msgs.appendChild(c);
+    const say = t.bookedSay({ doctor, day: niceDate(b.date), time: niceTime(b.time), ref: b.ref });
+    add("b", say); history.push({ role: "assistant", content: say }); chipSet = "chips"; defaultChips();
   }
 
   // ---------- Cancel with reference + mobile ----------
   function cancelForm() {
+    const t = L();
     const box = document.createElement("div"); box.className = "box";
-    box.innerHTML = '<h3>Cancel an appointment</h3><p>Enter your reference and the mobile number you booked with.</p>' +
-      '<form class="frm"><label>Reference<input name="ref" maxlength="10" autocomplete="off" placeholder="e.g. K7M2QX" required></label>' +
-      '<label>Mobile number<input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" required></label>' +
-      '<div class="ferr" role="alert"></div><button class="go" type="submit">Cancel appointment</button></form>';
+    box.innerHTML = '<h3></h3><p></p><form class="frm"><label><span></span><input name="ref" maxlength="10" autocomplete="off" dir="ltr" required></label>' +
+      '<label><span></span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" dir="ltr" required></label>' +
+      '<div class="ferr" role="alert"></div><button class="go" type="submit"></button></form>';
+    box.querySelector("h3").textContent = t.cancelTitle; box.querySelector("p").textContent = t.cancelSub;
+    const sp = box.querySelectorAll("label > span"); sp[0].textContent = t.ref; sp[1].textContent = t.mobile;
     const form = box.querySelector("form"), err = box.querySelector(".ferr"), go = box.querySelector(".go");
+    form.ref.placeholder = t.refEg; go.textContent = t.cancelGo;
     form.onsubmit = async (e) => {
       e.preventDefault(); err.textContent = ""; go.disabled = true;
       try {
         const res = await fetch("/api/cancel", { method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ business: BIZ, ref: form.ref.value, phone: form.phone.value }) });
+          body: JSON.stringify({ business: BIZ, lang, ref: form.ref.value, phone: form.phone.value }) });
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
           box.remove();
           const b = data.booking;
-          const say = data.already ? "Appointment " + b.ref + " was already cancelled." :
-            "Done. Your " + b.service + " with " + b.doctor + " on " + niceDate(b.date) + " at " + niceTime(b.time) + " (ref " + b.ref + ") is cancelled, and the time is free for other patients. Would you like to book a new time?";
-          add("b", say); history.push({ role: "user", content: "I cancelled appointment " + b.ref + "." }, { role: "assistant", content: say });
-          chips(["Book an appointment", "Clinic hours"]); loadSchedule(); return;
+          const say = data.already ? t.already(b.ref) :
+            t.cancelled({ service: svc(b.service, b.serviceAr), doctor: (A() && b.doctorAr) || b.doctor, day: niceDate(b.date), time: niceTime(b.time), ref: b.ref });
+          add("b", say); history.push({ role: "user", content: t.cancelledUser(b.ref) }, { role: "assistant", content: say });
+          chipSet = "chipsAfter"; defaultChips(); loadSchedule(); return;
         }
-        err.textContent = data.error || "Could not cancel. Please try again.";
-      } catch { err.textContent = "Can’t reach the booking system. Please try again."; }
+        err.textContent = data.error || t.cancelFail;
+      } catch { err.textContent = t.noBooking; }
       go.disabled = false;
     };
     msgs.appendChild(box); scroll(); form.ref.focus();
   }
 
   // ---------- Live schedule panel ----------
+  let lastUpdate = null;
   async function loadSchedule() {
     try {
       const res = await fetch("/api/schedule?business=" + BIZ + "&staff=" + sdoc, { cache: "no-store" });
       if (!res.ok) throw 0;
       sched = await res.json();
+      (sched.services || []).forEach(s => { if (s.name_ar) svcAr[s.name] = s.name_ar; });
       if (!sched.days.some(d => d.date === sday)) sday = (sched.days.find(d => d.free) || sched.days[0] || {}).date;
-      $("#sstatus").textContent = "Updated " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-    } catch { $("#sstatus").textContent = "Can’t load the schedule right now. Retrying…"; }
+      lastUpdate = new Date();
+    } catch { lastUpdate = null; $("#sstatus").textContent = L().schedFail; }
     renderSchedule();
   }
   function renderSchedule() {
+    const t = L();
+    if (lastUpdate) $("#sstatus").textContent = t.updated(lastUpdate.toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" }));
     const dt = $("#dtabs"); dt.innerHTML = "";
-    sched.doctors.forEach(d => { const b = document.createElement("button"); b.type = "button"; b.className = "tab"; b.textContent = d.name;
+    sched.doctors.forEach(d => { const b = document.createElement("button"); b.type = "button"; b.className = "tab"; b.textContent = docName(d);
       b.setAttribute("aria-pressed", String(d.index === sdoc)); b.onclick = () => { sdoc = d.index; loadSchedule(); }; dt.appendChild(b); });
     const doc = sched.doctors[sdoc];
-    $("#docinfo").textContent = doc ? doc.role + " · " + (doc.services || []).join(", ") : "";
+    $("#docinfo").textContent = doc ? ((A() && doc.role_ar) || doc.role) + " · " + (doc.services || []).map(x => svc(x)).join(A() ? "، " : ", ") : "";
     const pt = $("#ptabs"); pt.innerHTML = "";
-    sched.days.forEach(d => { const b = document.createElement("button"); b.type = "button"; b.className = "tab"; b.textContent = niceDate(d.date) + " · " + d.free + " free";
+    sched.days.forEach(d => { const b = document.createElement("button"); b.type = "button"; b.className = "tab"; b.textContent = niceDate(d.date) + " · " + t.free(d.free);
       b.setAttribute("aria-pressed", String(d.date === sday)); b.onclick = () => { sday = d.date; renderSchedule(); }; pt.appendChild(b); });
     const g = $("#grid"); g.innerHTML = "";
     const day = sched.days.find(d => d.date === sday);
@@ -255,21 +354,23 @@ button,input,select{font:inherit}
     let prev = null;
     day.blocks.forEach(bl => {
       const [hh, mm] = bl.time.split(":").map(Number), m = hh * 60 + mm;
-      if (prev !== null && m - prev > 30) { const gap = document.createElement("div"); gap.className = "gap"; gap.textContent = "Lunch break"; g.appendChild(gap); }
+      if (prev !== null && m - prev > 30) { const gap = document.createElement("div"); gap.className = "gap"; gap.textContent = t.lunch; g.appendChild(gap); }
       prev = m;
       const b = document.createElement("button"); b.type = "button"; b.className = "s " + bl.state; b.textContent = niceTime(bl.time);
-      if (bl.state !== "free") { b.disabled = true; b.setAttribute("aria-label", niceTime(bl.time) + (bl.state === "taken" ? ", booked" : ", not available")); }
+      if (bl.state !== "free") { b.disabled = true; b.setAttribute("aria-label", niceTime(bl.time) + (bl.state === "taken" ? t.takenL : t.naL)); }
       else b.onclick = () => {
-        add("u", "I’d like " + doc.services[0] + " with " + doc.name + " on " + niceDate(day.date) + " at " + niceTime(bl.time) + ".");
-        picker({ service: doc.services[0], services: doc.services, doctor: doc.name, date: day.date, times: [bl.time], time: bl.time, staff: doc.index });
+        const s0 = doc.services[0];
+        add("u", L().want(svc(s0), docName(doc), niceDate(day.date), niceTime(bl.time)));
+        picker({ service: s0, services: doc.services, doctor: doc.name, doctorAr: doc.name_ar, date: day.date, times: [bl.time], time: bl.time, staff: doc.index });
       };
       g.appendChild(b);
     });
   }
 
-  $("#chat").addEventListener("submit", (e) => { e.preventDefault(); const t = $("#in").value; $("#in").value = ""; send(t); });
-  add("b", "Hello! I’m the CareFirst Clinic assistant. I can check doctors’ availability, book you in, and help you cancel, day or night.");
-  defaultChips();
+  $("#chat").addEventListener("submit", (e) => { e.preventDefault(); const v = $("#in").value; $("#in").value = ""; send(v); });
+  $("#langBtn").addEventListener("click", () => setLang(A() ? "en" : "ar"));
+  applyLang();
+  greetEl = add("b", L().greeting);
   loadSchedule();
   setInterval(() => { if (!document.hidden) loadSchedule(); }, 15000);
 })();

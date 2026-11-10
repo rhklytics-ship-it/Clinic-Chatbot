@@ -13,6 +13,13 @@ export const businesses = {
     languages: "English and Arabic",
     sample: true,                         // true = fictional demo clinic, shown as such on the page
 
+    // Arabic version of what patients see. Leave a field out to fall back to English.
+    ar: {
+      type: "عيادة عائلية",
+      location: "دبي (عنوان تجريبي)، مع مواقف مجانية للمرضى",
+      hours: ["الاثنين إلى السبت: 9:00 صباحًا – 5:00 مساءً (استراحة 1:00 – 2:00 ظهرًا)", "الأحد: مغلق"],
+    },
+
     hours: [
       "Monday to Saturday: 9:00 am to 5:00 pm (break 1:00 to 2:00 pm)",
       "Sunday: closed",
@@ -20,9 +27,9 @@ export const businesses = {
 
     // Each service: duration sets how long it blocks the doctor's calendar.
     services: [
-      { name: "General consultation", duration: "30 min", price: "AED 250" },
-      { name: "Skin consultation", duration: "30 min", price: "AED 350" },
-      { name: "Dental check-up", duration: "30 min", price: "AED 300" },
+      { name: "General consultation", name_ar: "استشارة طب عام", duration: "30 min", price: "AED 250" },
+      { name: "Skin consultation", name_ar: "استشارة جلدية", duration: "30 min", price: "AED 350" },
+      { name: "Dental check-up", name_ar: "فحص الأسنان", duration: "30 min", price: "AED 300" },
     ],
 
     booking: {
@@ -32,9 +39,9 @@ export const businesses = {
       staffLabel: "Doctor",
       // Each doctor has their own calendar and only the services listed.
       staff: [
-        { name: "Dr. Amina Rahman", role: "General practitioner", services: ["General consultation"] },
-        { name: "Dr. Omar Haddad", role: "Dermatologist", services: ["Skin consultation"] },
-        { name: "Dr. Lina Farouk", role: "Dentist", services: ["Dental check-up"] },
+        { name: "Dr. Amina Rahman", name_ar: "د. أمينة رحمن", role: "General practitioner", role_ar: "طبيبة عامة", services: ["General consultation"] },
+        { name: "Dr. Omar Haddad", name_ar: "د. عمر حداد", role: "Dermatologist", role_ar: "طبيب جلدية", services: ["Skin consultation"] },
+        { name: "Dr. Lina Farouk", name_ar: "د. لينا فاروق", role: "Dentist", role_ar: "طبيبة أسنان", services: ["Dental check-up"] },
       ],
       // Opening times per weekday; null = closed. Two ranges = a lunch break.
       schedule: {
